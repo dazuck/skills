@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Copy to ~/Library/LaunchAgents/local.plan-board-calendar.plist, replace /PATH/TO, then:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.plan-board-calendar.plist -->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>local.plan-board-calendar</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/zsh</string>
+      <string>/PATH/TO/plan-board/feeders/calendar-sync.sh</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <array>
+      <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>40</integer></dict>
+      <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>40</integer></dict>
+      <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>40</integer></dict>
+    </array>
+    <key>StandardErrorPath</key>
+    <string>/tmp/plan-board-calendar.err</string>
+  </dict>
+</plist>

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Blocks personal terms from a public repo. The term list is private and lives outside the repo
+# ($OSS_GUARD_TERMS, default ~/.config/oss-guard/terms.txt: one term per line, case-insensitive).
+# Text files only: images and video can't be searched, so check screenshots by eye.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+terms="${OSS_GUARD_TERMS:-$HOME/.config/oss-guard/terms.txt}"
+if [ ! -f "$terms" ]; then
+  if [ "${CI:-}" = "true" ]; then echo "privacy-check: no term list on CI, skipped"; exit 0; fi
+  echo "privacy-check: no term list at $terms; create it (one private term per line) before publishing" >&2; exit 1
+fi
+files=()
+while IFS= read -r f; do [ -f "$f" ] && files+=("$f"); done < <(git ls-files -co --exclude-standard)
+hits=$(grep -I -n -i -F -f <(grep -v '^\s*$' "$terms") -- "${files[@]}" || true)
+if [ -n "$hits" ]; then
+  echo "privacy-check: personal terms found (file:line):" >&2
+  echo "$hits" | cut -c1-160 >&2
+  exit 1
+fi
+echo "privacy-check: ok (${#files[@]} files)"

@@ -1,0 +1,32 @@
+skills
+
+This repository is licensed under the MIT License (see LICENSE), except for the
+third-party material listed below, which remains under its own license.
+
+-------------------------------------------------------------------------------
+
+Anthropic frontend-design skill
+  Source:  https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md
+           (also distributed as the frontend-design plugin in
+           anthropics/claude-plugins-official)
+  License: Apache License, Version 2.0 (LICENSES/Apache-2.0.txt)
+
+  Adapted in this repository:
+  - skills/designing/references/ai-tells.md: the section "The five clusters
+    generated design falls into", the hero line under "Layout and structure",
+    and the "Better" line under "Motion", from the skill's calibration
+    section.
+  - skills/designing/references/process.md: the "Two-pass token plan" under
+    Define, and its "one bold element", from the skill's process section.
+
+  Changes: reworded, reordered, merged with other sources, and extended (for
+  example, with when a cluster is not a tell). The source distributes no
+  NOTICE file of its own.
+
+-------------------------------------------------------------------------------
+
+Credited, not licensed: the design process in skills/designing/references/
+process.md paraphrases the techniques in Anshu Chimala, "How to turn your AI
+into a world-class designer" (Lenny's Newsletter, 2026-09-01),
+https://www.lennysnewsletter.com/p/how-to-turn-your-ai-into-a-world, with two
+short quotes.

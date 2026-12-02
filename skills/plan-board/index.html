@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan Board</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: Plan Board, three views. Outlook = one row per month with Local / Trips / Classes columns; Month = a day calendar plus a tray of undated cards. Card size = length, fill strength = certainty, dotted = suggested by the events digest. */
+:root{
+  --bg:#eef1f5; --surface:#ffffff; --line:#d6dce5; --text:#17202b; --muted:#5e6b7b;
+  --ink:#1d4f8c; --on-ink:#ffffff; --lane:#e4e9f0; --warn:#a4561b; --ok:#2f7a4f; --sugg:#7a5a12; --shade:#f6efe4;
+  --display:"Bricolage Grotesque", "Inter", system-ui, sans-serif;
+  --body:"Inter", system-ui, -apple-system, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ color-scheme:dark;
+    --bg:#11161d; --surface:#1a212b; --line:#2c3644; --text:#e6ebf2; --muted:#93a0b2;
+    --ink:#7fb0ee; --on-ink:#0d1622; --lane:#161c25; --warn:#e3a06a; --ok:#7fcf9c; --sugg:#e0c070; --shade:#262019; }
+}
+:root[data-theme="dark"]{ color-scheme:dark;
+  --bg:#11161d; --surface:#1a212b; --line:#2c3644; --text:#e6ebf2; --muted:#93a0b2;
+  --ink:#7fb0ee; --on-ink:#0d1622; --lane:#161c25; --warn:#e3a06a; --ok:#7fcf9c; --sugg:#e0c070; --shade:#262019; }
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:14px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;}
+#main{display:flex;flex-direction:column;gap:16px;max-width:1400px;margin:0 auto}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+h1{font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1 .crumb{color:var(--muted);font-weight:500}
+.sub{color:var(--muted);margin-top:4px}
+.status{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.status.err{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.card:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink);font-weight:600}
+button.linkish{border:0;background:none;padding:0;color:inherit;text-align:left}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+.tab button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.tab input{font:inherit;width:120px;padding:4px 8px;border:1px solid var(--ink);border-radius:7px;background:var(--surface);color:var(--text)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.legend span.sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:22px;height:14px;border-radius:4px;border:1.5px solid transparent}
+.danger{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,var(--line))}
+.notice{padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px;background:var(--surface)}
+
+/* season grid */
+.boardwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.board{display:grid;min-width:760px}
+.colhead{padding:10px 12px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);background:var(--lane)}
+.colhead b{display:block;font-size:13px}
+.colhead small{color:var(--muted);font-size:11px}
+.corner{background:var(--lane);border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.rowhead{padding:12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.rowhead .mname{font-family:var(--display);font-size:20px;font-weight:700;line-height:1}
+.rowhead .mname:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.yr{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.esc{font-size:11.5px;font-weight:600;margin-top:4px}
+.esc.ok{color:var(--ok)} .esc.soft{color:var(--muted)} .esc.none{color:var(--warn)}
+.note{font-size:11px;color:var(--warn)}
+.chip{font-size:11px;padding:2px 7px;border-radius:999px;border:1px dotted var(--sugg);color:var(--sugg);background:transparent;margin-top:4px}
+.cell{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:10px;display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:8px;min-height:76px;transition:background .12s}
+.hatch{background:repeating-linear-gradient(135deg,transparent 0 8px,color-mix(in srgb,var(--line) 35%,transparent) 8px 9px)}
+.over{background:color-mix(in srgb,var(--ink) 12%,var(--surface))!important}
+.addhere{opacity:0;border:1px dashed var(--line);background:transparent;color:var(--muted);font-size:12px;padding:3px 9px;border-radius:6px;align-self:center}
+.cell:hover .addhere,.day:hover .addhere,.addhere:focus-visible{opacity:1}
+
+/* cards */
+.card{position:relative;border-radius:8px;padding:7px 10px;cursor:grab;user-select:none;touch-action:none;display:flex;flex-direction:column;gap:2px;border:1.5px solid transparent;line-height:1.25;min-width:0}
+.card .nm{font-weight:600;font-size:13px}
+.card .dt{font-family:var(--mono);font-size:11px;opacity:.85}
+.card .ex{font-size:11.5px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .len{position:absolute;top:6px;right:8px;font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;opacity:.75}
+.card.sz-local{padding:4px 11px;flex-direction:row;align-items:baseline;gap:8px;border-radius:14px;max-width:100%}
+.card.sz-local .nm{font-size:12.5px;flex:0 1 auto;min-width:0}
+.card.sz-local .dt{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.sz-weekend{flex:0 1 190px;min-height:58px;padding-right:58px}
+.card.sz-long{flex:1 1 280px;min-height:84px;padding:9px 60px 9px 12px;border-left-width:6px}
+.card.sz-long .nm{font-size:15px}
+.chk{font-weight:700;margin-right:4px}
+.c-booked{background:var(--ink);color:var(--on-ink)}
+.c-locked{background:color-mix(in srgb,var(--ink) 72%,var(--surface));color:var(--on-ink)}
+.c-likely{background:color-mix(in srgb,var(--ink) 20%,var(--surface));border-color:color-mix(in srgb,var(--ink) 45%,var(--surface));color:var(--text)}
+.c-maybe{background:var(--surface);border-color:color-mix(in srgb,var(--ink) 60%,var(--surface));color:var(--text)}
+.c-idea{background:transparent;border-color:var(--muted);border-style:dashed;color:var(--muted)}
+.c-booked.sz-long,.c-locked.sz-long{border-left-color:color-mix(in srgb,var(--ink) 55%,black)}
+.c-likely.sz-long,.c-maybe.sz-long{border-left-color:var(--ink)}
+.card.sugg{background:transparent;border:1.5px dotted var(--sugg);color:var(--sugg)}
+.card .acts{display:inline-flex;gap:4px;margin-top:3px}
+.card .acts button{font-size:11px;padding:1px 7px;border-radius:5px;color:var(--sugg);border-color:color-mix(in srgb,var(--sugg) 45%,var(--line))}
+.card.dragging{opacity:.25}
+.card.sel{outline:2px solid var(--text);outline-offset:2px}
+.ghost{position:fixed;pointer-events:none;z-index:50;transform:rotate(-2deg);box-shadow:0 10px 24px rgba(0,0,0,.25)}
+
+/* month view */
+.monthwrap{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}
+@media (max-width:900px){.monthwrap{grid-template-columns:1fr}}
+.cal{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-x:auto}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(96px,1fr));min-width:700px}
+.dow{padding:8px 10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);background:var(--lane)}
+.day{min-height:112px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:4px;transition:background .12s}
+.day:nth-child(7n){border-right:0}
+.day.blank{background:color-mix(in srgb,var(--lane) 50%,transparent)}
+.day.prot{background:var(--shade)}
+.day .dn{font-family:var(--mono);font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.day.today .dn b{background:var(--ink);color:var(--on-ink);border-radius:999px;padding:0 6px}
+.day .pl{font-size:10px;color:var(--warn)}
+.mini{border-radius:6px;padding:3px 6px;font-size:11.5px;font-weight:600;line-height:1.2;cursor:grab;user-select:none;touch-action:none;border:1.5px solid transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini.sz-long{border-left-width:5px}
+.mini.cont{opacity:.6;font-weight:500}
+.mini.sugg{background:transparent;border:1.5px dotted var(--sugg);color:var(--sugg);font-weight:500}
+.tray{display:flex;flex-direction:column;gap:12px}
+.traybox{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px;display:flex;flex-direction:column;gap:8px;min-height:70px;transition:background .12s}
+.traybox h3{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.traybox .wrap{display:flex;flex-wrap:wrap;gap:6px}
+.traybox .hint{font-size:12px;color:var(--muted)}
+.traybox .card.sz-long,.traybox .card.sz-weekend{flex:1 1 100%}
+
+/* nav + events view */
+.nav .count{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--sugg);color:var(--surface);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.nav button[aria-pressed="true"] .count{background:var(--on-ink);color:var(--ink)}
+.evlist{display:flex;flex-direction:column;gap:20px}
+.evweek{display:flex;flex-direction:column;gap:8px}
+.evweek h2{font-family:var(--display);font-size:17px;margin:0;font-weight:700}
+.ev{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:14px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.ev.on{border-color:color-mix(in srgb,var(--ink) 55%,var(--line));background:color-mix(in srgb,var(--ink) 7%,var(--surface))}
+.ev.off{opacity:.6}
+.evdate b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.evdate span{font-family:var(--mono);font-size:13px}
+.evname{font-weight:600;font-size:14.5px}
+.evnotes{color:var(--muted);margin-top:3px;font-size:13px}
+.evmeta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.evmeta a{color:var(--ink)}
+.tag{font-size:10.5px;font-weight:600;color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-radius:999px;padding:0 6px;margin-left:6px;vertical-align:2px;white-space:nowrap}
+.evacts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.onlbl{color:var(--ok);font-weight:600;font-size:12.5px}
+.evdropped summary{cursor:pointer;color:var(--muted);font-size:13px;padding:4px 0}
+.evdropped .ev{margin-top:8px}
+@media (max-width:640px){.ev{grid-template-columns:60px minmax(0,1fr)}.evacts{grid-column:1/-1;justify-content:flex-start}}
+.dhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.xbtn{font-size:15px;line-height:1;padding:7px 10px;flex:none}
+
+/* calendar mirror (read-only) */
+.calbar{font-size:11px;line-height:1.25;padding:2px 6px;border-radius:4px;background:color-mix(in srgb,var(--muted) 16%,transparent);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calbar.hol{background:transparent;padding:0 2px;font-style:italic}
+.caltimed{font:inherit;font-size:10.5px;color:var(--muted);background:none;border:0;padding:1px 2px;margin:0;text-align:left;cursor:pointer;border-radius:4px}
+.caltimed:hover{color:var(--text);background:color-mix(in srgb,var(--muted) 12%,transparent)}
+.callist{font-size:10.5px;line-height:1.3;color:var(--muted);display:flex;flex-direction:column;gap:2px;padding:2px 2px 0 8px;border-left:2px solid color-mix(in srgb,var(--muted) 30%,transparent)}
+.callist span{font-family:var(--mono);font-size:10px}
+.calnote{font-size:11px;color:var(--muted);margin-top:2px}
+.calflag{font-size:10.5px;margin-left:5px;opacity:.8;font-weight:500}
+.calline{font-size:12.5px;color:var(--muted);border-left:3px solid var(--line);padding:4px 8px}
+.legend i.cal{background:color-mix(in srgb,var(--muted) 16%,transparent)}
+
+/* drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-12px 0 30px rgba(0,0,0,.12);z-index:40;display:flex;flex-direction:column;
+  padding:calc(18px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) 18px;gap:12px;overflow-y:auto}
+.drawer h2{font-family:var(--display);font-size:20px;margin:0}
+.banner{border:1.5px dotted var(--sugg);color:var(--sugg);border-radius:8px;padding:8px 10px;font-size:12.5px;display:flex;flex-direction:column;gap:6px}
+.banner .row{display:flex;gap:6px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field input,.field select,.field textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px;min-width:0}
+.field textarea{min-height:80px;resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.drawer a{color:var(--ink)}
+.drawer .foot{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+@media (max-width:600px){h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div id="main"><header class="top"><div><h1>Plan Board</h1><div class="sub">Loading your plans…</div></div></header><div class="notice">Your months, trips and classes appear here once your saved plans load.</div></div>
+<div id="drawerhost"></div>
+<script>
+(function(){
+// ---------- constants ----------
+const SIZES=[["local","Local / day","in the city"],["weekend","Weekend","2–4 days away"],["long","Week+","5+ days away"]];
+const SIZE_COLS=[["local","Local","in the city, a day or evening"],["trip","Trips away","weekends and longer · aim for one a month"],["class","Classes","courses, seminars, retreats"]];
+const KINDS=[["","Outing or trip"],["class","Class or program"]];
+const CERTS=[["booked","Booked","paid for"],["locked","Locked","decided, not booked"],["likely","Likely","probably happening"],["maybe","Maybe","open question"],["idea","Idea","just a thought"]];
+const CRANK={booked:0,locked:1,likely:2,maybe:3,idea:4};
+// Protected windows (days to keep clear) come from settings/board.protected: [{from:"YYYY-MM-DD",to:"YYYY-MM-DD",label:"…"}].
+let PROTECTED=[];
+const MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MNL=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+// ---------- state ----------
+let db=null, dbState="loading", errText="";
+let snapCards=new Map(), plans=[], settings=null, gotCards=false, gotPlans=false, gotSettings=false;
+const pending={};          // id -> patch not yet written (typing)
+const chains={};           // id -> promise chain (one write at a time per doc)
+let inflight=0;
+let lastMonth=null, calMirror=null, calErr=""; const calOpen=new Set(); let view="season", selected=null, editingTab=null, confirm=null, drag=null;
+try{const v=localStorage.getItem("season-board-view"); if(v==="season"||v==="events"||/^\d{4}-\d{2}$/.test(v)) view=v; lastMonth=localStorage.getItem("season-board-month");}catch(e){}
+if(/^\d{4}-\d{2}$/.test(view)) lastMonth=view;
+const main=document.getElementById("main"), drawerHost=document.getElementById("drawerhost");
+
+// ---------- helpers ----------
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36).slice(-4)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,"0");
+const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;};
+const ymOf=iso=>iso?iso.slice(0,7):null;
+const ymAdd=(ym,n)=>{let [y,m]=ym.split("-").map(Number); m+=n; y+=Math.floor((m-1)/12); m=((m-1)%12+12)%12+1; return `${y}-${pad(m)}`;};
+const ymLabel=ym=>MN[Number(ym.slice(5))-1];
+const dParse=iso=>{const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d);};
+const dISO=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const dAdd=(iso,n)=>{const d=dParse(iso); d.setDate(d.getDate()+n); return dISO(d);};
+const dDiff=(a,b)=>Math.round((dParse(b)-dParse(a))/86400000);
+function fmtRange(a,b){ if(!a) return ""; const A=dParse(a); const s=`${MN[A.getMonth()]} ${A.getDate()}`; if(!b||b===a) return s; const B=dParse(b);
+  return A.getMonth()===B.getMonth()?`${s}–${B.getDate()}`:`${s} – ${MN[B.getMonth()]} ${B.getDate()}`; }
+const certName=k=>(CERTS.find(c=>c[0]===k)||[])[1]||k;
+const safeUrl=u=>typeof u==="string"&&/^https:\/\//i.test(u)?u:"";
+
+// ---------- calendar mirror ----------
+const calAllDay=(a,b)=>calMirror?(calMirror.allDay||[]).filter(x=>x.s<=b&&x.e>=a):[];
+const calTimedIn=(a,b)=>calMirror?(calMirror.timed||[]).filter(x=>x.d>=a&&x.d<=b):[];
+const fmtH=h=>{let [H,M]=h.split(":").map(Number); const ap=H>=12?"pm":"am"; H=H%12||12; return M?`${H}:${pad(M)} ${ap}`:`${H} ${ap}`;};
+function calOverlap(c){ if(!c.date) return []; const a=c.date,b=c.endDate||c.date; return calAllDay(a,b).filter(x=>!x.h).concat(calTimedIn(a,b)); }
+function calAgo(){ if(!calMirror||!calMirror.syncedAt) return ""; const h=Math.round((Date.now()-Date.parse(calMirror.syncedAt))/3600000); return h<1?"synced just now":h<48?`synced ${h}h ago`:`synced ${Math.round(h/24)} days ago`; }
+function calDayHTML(iso){
+  if(!calMirror||!showCal()) return "";
+  const bars=calAllDay(iso,iso).map(x=>`<div class="calbar${x.h?" hol":""}" title="${esc(x.t)}${x.s!==x.e?" · "+esc(fmtRange(x.s,x.e)):""} · Google Calendar">${x.s!==iso&&dParse(iso).getDay()!==0?"↳ ":""}${esc(x.t)}</div>`).join("");
+  const t=calTimedIn(iso,iso);
+  if(!t.length) return bars;
+  const open=calOpen.has(iso);
+  return bars+`<button class="caltimed" data-act="calday" data-date="${iso}" aria-expanded="${open}" title="${open?"Hide":"Show"} what's on your calendar">${open?"▾":"▸"} ${t.length} on calendar</button>`
+    +(open?`<div class="callist">${t.map(x=>`<div><span>${esc(fmtH(x.h))}</span> ${esc(x.t)}</div>`).join("")}</div>`:"");
+}
+function calNote(m){
+  if(!calMirror) return "";
+  const a=`${m}-01`, b=`${m}-31`, ad=calAllDay(a,b).filter(x=>!x.h), tm=calTimedIn(a,b);
+  if(!ad.length&&!tm.length) return "";
+  const tip=ad.map(x=>`${fmtRange(x.s,x.e)}: ${x.t}`).join("\n")+(tm.length?`${ad.length?"\n":""}+ ${tm.length} timed events`:"");
+  return `<span class="calnote" title="${esc(tip)}">Calendar: ${ad.length?`${ad.length} all-day`:""}${ad.length&&tm.length?", ":""}${tm.length?`${tm.length} timed`:""}</span>`;
+}
+function calFlag(c){const o=calOverlap(c); return o.length?`<span class="calflag" title="${esc("Also on your calendar:\n"+o.map(x=>x.d?`${fmtRange(x.d)} ${fmtH(x.h)} ${x.t}`:`${x.t} (${fmtRange(x.s,x.e)})`).join("\n"))}">📅${o.length>1?o.length:""}</span>`:"";}
+
+function card(id){const s=snapCards.get(id); if(!s) return null; return Object.assign({id},s,pending[id]||{});}
+function allCards(){return [...snapCards.keys()].map(card);}
+const activePlan=()=>(settings&&settings.activePlan&&plans.find(p=>p.id===settings.activePlan))?settings.activePlan:(plans[0]&&plans[0].id);
+const planCards=()=>allCards().filter(c=>c.plan===activePlan()&&c.status!=="suggested"&&c.status!=="dropped");
+const suggestions=()=>allCards().filter(c=>c.status==="suggested");
+const showSugg=()=>!settings||settings.showSuggestions!==false;
+const showCal=()=>!settings||settings.showCalendar!==false;
+const rows=()=>(settings&&settings.rows)||"size";
+const cols=()=>rows()==="size"?SIZE_COLS:rows()==="cert"?CERTS:[["all","Everything",""]];
+const colOf=c=>rows()==="size"?(c.kind==="class"?"class":c.size==="local"?"local":"trip"):rows()==="cert"?c.cert:"all";
+const label=c=>c.date?fmtRange(c.date,c.endDate):(c.when||"");
+const monthOfCard=c=>c.date?ymOf(c.date):(c.month||"none");
+
+function monthRange(){
+  const start=ymOf(todayISO()); let end=ymAdd(start,6);
+  for(const c of planCards()){const m=monthOfCard(c); if(m!=="none"&&m>end) end=m;}
+  const out=[]; for(let m=start;m<=end;m=ymAdd(m,1)) out.push(m); return out;
+}
+function protNote(ym){const p=PROTECTED.find(p=>ymOf(p.from)<=ym&&ymOf(p.to)>=ym); return p?p.label:"";}
+const isProt=iso=>PROTECTED.some(p=>iso>=p.from&&iso<=p.to);
+
+// ---------- writes ----------
+function setStatus(){const st=document.getElementById("status"); if(!st) return; st.textContent=errText||(inflight?"Saving…":"Saved"); st.className="status"+(errText?" err":"");}
+function queue(id,fn){
+  inflight++; setStatus();
+  chains[id]=(chains[id]||Promise.resolve()).then(fn).then(()=>{errText="";}).catch(e=>{
+    const c=e&&e.code; errText=c==="quota_exceeded"?"Board is full: delete some cards":c==="revoked"||c==="not_granted"?"View only: changes aren't saved":"Couldn't save ("+(c||"error")+")";
+  }).finally(()=>{inflight--; setStatus();});
+  return chains[id];
+}
+function patchCard(id,patch,{debounce=false}={}){
+  pending[id]=Object.assign(pending[id]||{},patch);
+  if(debounce){ clearTimeout(pending[id].__t); const t=setTimeout(()=>flush(id),700); Object.defineProperty(pending[id],"__t",{value:t,enumerable:false,configurable:true,writable:true}); }
+  else flush(id);
+}
+function flush(id){
+  const p=pending[id]; if(!p) return; delete pending[id];
+  const clean={}; for(const k of Object.keys(p)) clean[k]=p[k]===undefined?null:p[k];
+  // keep the optimistic view until the snapshot carries it
+  const s=snapCards.get(id); if(s) snapCards.set(id,Object.assign({},s,clean));
+  queue(id,()=>db.collection("cards").doc(id).update(clean));
+}
+function createCard(data){const id=uid(); snapCards.set(id,data); queue(id,()=>db.collection("cards").doc(id).set(data)); return id;}
+function deleteCard(id){snapCards.delete(id); delete pending[id]; queue(id,()=>db.collection("cards").doc(id).delete());}
+function setSettings(patch){
+  settings=Object.assign({},settings||{},patch);
+  const body=Object.assign({},settings);
+  queue("__settings",()=>db.doc("settings/board").set(body));
+}
+function setPlan(id,data){const i=plans.findIndex(p=>p.id===id); if(i>=0) plans[i]=Object.assign({},plans[i],data); else plans.push(Object.assign({id},data)); queue("plan:"+id,()=>db.collection("plans").doc(id).set(Object.assign({},data)));}
+function deletePlan(id){plans=plans.filter(p=>p.id!==id); queue("plan:"+id,()=>db.collection("plans").doc(id).delete());}
+
+// ---------- rendering ----------
+function render(){ renderMain(); renderDrawer(); }
+const isMonthView=()=>/^\d{4}-\d{2}$/.test(view);
+const upcoming=c=>(c.endDate||c.date||"9999-12-31")>=todayISO();
+const digestCount=()=>suggestions().filter(upcoming).length;
+function nav(){
+  const n=digestCount();
+  return `<span class="seg nav" role="group" aria-label="View"><button data-act="nav" data-v="season" aria-pressed="${view==="season"}">Outlook</button><button data-act="nav" data-v="month" aria-pressed="${isMonthView()}">Month</button><button data-act="nav" data-v="events" aria-pressed="${view==="events"}">Events${n?`<span class="count">${n}</span>`:""}</button></span>`;
+}
+function head(title,sub,extra){
+  return `<header class="top"><div><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:""}</div><div class="group">${extra||""}${nav()}<span class="status" id="status"></span></div></header>`;
+}
+function toolbar(){
+  const ap=activePlan(), n=digestCount();
+  return `<div class="bar">
+    <div class="group"><span class="label">Plans</span>${plans.map(x=>editingTab===x.id
+      ?`<span class="tab"><input id="tabname" value="${esc(x.name)}" aria-label="Plan name"></span>`
+      :`<span class="tab"><button data-act="tab" data-id="${esc(x.id)}" aria-pressed="${x.id===ap}">${esc(x.name)}</button></span>`).join("")}
+      <button data-act="dup" title="Copy this plan to try a different arrangement">Copy plan</button>
+      <button data-act="rename">Rename</button>
+      ${plans.length>1?`<button data-act="delplan" class="danger">${confirm==="plan"?"Confirm delete":"Delete plan"}</button>`:""}
+    </div>
+    ${view==="season"?`<div class="group"><span class="label">Columns</span><span class="seg">
+      <button data-act="rows" data-v="size" aria-pressed="${rows()==="size"}">Local / trips / classes</button>
+      <button data-act="rows" data-v="cert" aria-pressed="${rows()==="cert"}">Certainty</button>
+      <button data-act="rows" data-v="none" aria-pressed="${rows()==="none"}">None</button></span></div>`
+    :`<div class="group"><span class="label">Digest events</span><span class="seg">
+      <button data-act="sugg" data-v="on" aria-pressed="${showSugg()}">Show${n?` (${n})`:""}</button>
+      <button data-act="sugg" data-v="off" aria-pressed="${!showSugg()}">Hide</button></span></div>${calMirror?`<div class="group"><span class="label">Google Calendar</span><span class="seg">
+      <button data-act="calshow" data-v="on" aria-pressed="${showCal()}">Show</button>
+      <button data-act="calshow" data-v="off" aria-pressed="${!showCal()}">Hide</button></span></div>`:""}`}
+    <div class="legend">${CERTS.map(c=>`<span class="sw"><i class="c-${c[0]}"></i>${c[1]}</span>`).join("")}${isMonthView()&&showSugg()?`<span class="sw"><i style="border:1.5px dotted var(--sugg)"></i>Suggested</span>`:""}${isMonthView()&&showCal()?`<span class="sw"><i class="cal"></i>${calMirror?`Google Calendar, ${calAgo()}`:calErr?"Calendar unavailable":"Calendar not synced yet"}</span>`:""}</div>
+    <button class="primary" data-act="add">+ Add</button>
+  </div>`;
+}
+function renderMain(){
+  if(dbState!=="ready"){
+    const msg=dbState==="none"?"This board keeps your plans in Claude. Open it from claude.ai to see and edit them."
+      :dbState==="slow"?"Can't reach your saved plans yet. They'll appear as soon as the connection answers."
+      :dbState==="error"?"Your saved plans couldn't load ("+esc(errText)+"). Reload the page to try again."
+      :"Loading your plans…";
+    main.innerHTML=`<header class="top"><div><h1>Plan Board</h1></div></header><div class="notice">${msg}</div>`; return;
+  }
+  if(!plans.length){
+    main.innerHTML=`<header class="top"><div><h1>Plan Board</h1><div class="sub">No plans yet</div></div></header><div class="notice">Start a plan, then add trips, outings and classes month by month.<br><br><button class="primary" data-act="firstplan">Start a plan</button></div>`; return;
+  }
+  const keepScroll=document.querySelector(".boardwrap")?.scrollLeft||0;
+  main.innerHTML=(view==="season"?seasonHTML():view==="events"?eventsHTML():monthHTML(view));
+  const bw=document.querySelector(".boardwrap"); if(bw) bw.scrollLeft=keepScroll;
+  if(editingTab){const i=document.getElementById("tabname"); if(i){i.focus(); i.select();}}
+  setStatus();
+}
+function escapeLine(m){
+  const away=planCards().filter(c=>monthOfCard(c)===m&&c.size!=="local"&&c.kind!=="class");
+  if(!away.length) return `<span class="esc none">No escape yet</span>`;
+  const best=away.reduce((a,c)=>CRANK[c.cert]<CRANK[a.cert]?c:a,away[0]);
+  const firm=CRANK[best.cert]<=CRANK.likely;
+  return `<span class="esc ${firm?"ok":"soft"}">${firm?"✓ ":""}${away.length===1?"1 escape":away.length+" escapes"}</span><span class="yr">firmest: ${certName(best.cert).toLowerCase()}</span>`;
+}
+function seasonHTML(){
+  const C=cols(), months=monthRange();
+  const first=months[0], last=months[months.length-1];
+  const tmpl=rows()==="size"?"128px minmax(170px,1fr) minmax(300px,2fr) minmax(220px,1.2fr)":`128px repeat(${C.length},minmax(150px,1fr))`;
+  let h=head("Outlook",`${ymLabel(first)} ${first.slice(0,4)} – ${ymLabel(last)} ${last.slice(0,4)} · drag cards between months and columns · click a month to see its days`)+toolbar();
+  h+=`<div class="boardwrap"><div class="board" style="grid-template-columns:${tmpl}"><div class="corner"></div>`;
+  for(const [k,l,d] of C) h+=`<div class="colhead"><b>${l}</b><small>${d}</small></div>`;
+  const sugg=suggestions().filter(upcoming);
+  for(const m of [...months,"none"]){
+    const none=m==="none";
+    const sc=none?0:sugg.filter(c=>monthOfCard(c)===m).length;
+    h+=none?`<div class="rowhead hatch"><span class="mname">Holding</span><span class="yr">no fixed date yet</span></div>`
+      :`<div class="rowhead"><button class="linkish mname" data-act="open" data-m="${m}" title="Open ${MNL[Number(m.slice(5))-1]}">${ymLabel(m)}</button><span class="yr">${m.slice(0,4)}</span>${escapeLine(m)}${protNote(m)?`<span class="note">${esc(protNote(m))}</span>`:""}${calNote(m)}${sc?`<button class="chip" data-act="nav" data-v="events">${sc} suggested event${sc>1?"s":""}</button>`:""}</div>`;
+    for(const [ck] of C){
+      const cs=planCards().filter(c=>monthOfCard(c)===m&&colOf(c)===ck).sort(byOrder);
+      h+=`<div class="cell${none?" hatch":""}" data-drop="season" data-month="${m}" data-col="${ck}">${cs.map(cardHTML).join("")}<button class="addhere" data-act="addhere" data-month="${m}" data-col="${ck}" aria-label="Add here">+</button></div>`;
+    }
+  }
+  return h+`</div></div>`;
+}
+const byOrder=(a,b)=>(a.order||0)-(b.order||0)||String(a.date||"").localeCompare(String(b.date||""));
+function tip(c){return [c.name,label(c),c.date&&c.when&&c.when!==label(c)?c.when:"",c.who&&("Who: "+c.who),c.next&&("Next: "+c.next),c.notes,c.status==="suggested"&&c.source?("Suggested by "+c.source):"",calOverlap(c).length?"Also on your calendar: "+calOverlap(c).map(x=>x.t).join(", "):""].filter(Boolean).join("\n");}
+function cardHTML(c){
+  const sug=c.status==="suggested";
+  const ex=c.size==="long"?(c.next||c.who):"";
+  const len=c.size==="long"?"Week+":c.size==="weekend"?"Wknd":"";
+  return `<div class="card sz-${c.size} c-${c.cert}${sug?" sugg":""}${selected===c.id?" sel":""}" data-id="${esc(c.id)}" title="${esc(tip(c))}" tabindex="0" role="button" aria-label="${esc(c.name)}, ${esc(label(c))}, ${sug?"suggested":certName(c.cert)}">
+    ${len?`<span class="len">${len}</span>`:""}
+    <span class="nm">${c.cert==="booked"&&!sug?`<span class="chk" aria-label="booked">✓</span>`:""}${esc(c.name)}${calFlag(c)}</span><span class="dt">${esc(label(c))}</span>${ex?`<span class="ex">${esc(ex)}</span>`:""}
+    ${sug?`<span class="acts"><button data-act="keep" data-id="${esc(c.id)}">Keep</button><button data-act="drop" data-id="${esc(c.id)}" aria-label="Drop suggestion">Drop</button></span>`:""}</div>`;
+}
+function miniHTML(c,iso){
+  const sug=c.status==="suggested", cont=c.date&&iso!==c.date&&dParse(iso).getDay()!==0;
+  return `<div class="mini sz-${c.size} c-${c.cert}${sug?" sugg":""}${cont?" cont":""}${selected===c.id?" sel":""}" data-id="${esc(c.id)}" title="${esc(tip(c))}" tabindex="0" role="button" aria-label="${esc(c.name)}, ${esc(label(c))}">${cont?"↳ ":""}${esc(c.name)}</div>`;
+}
+function monthHTML(m){
+  const [y,mo]=m.split("-").map(Number);
+  const first=new Date(y,mo-1,1), lead=first.getDay(), dim=new Date(y,mo,0).getDate(), today=todayISO();
+  const vis=planCards().concat(showSugg()?suggestions().filter(upcoming):[]);
+  let h=head(`${MNL[mo-1]} ${y}`,`Drag a card onto a day to date it, or into the tray to undate it · ${escapeLine(m).replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()}`,
+    `<button data-act="mprev" aria-label="Previous month">‹ ${MN[(mo+10)%12]}</button><button data-act="mnext" aria-label="Next month">${MN[mo%12]} ›</button>`)+toolbar();
+  h+=`<div class="monthwrap"><div class="cal"><div class="calgrid">${DOW.map(d=>`<div class="dow">${d}</div>`).join("")}`;
+  for(let i=0;i<lead;i++) h+=`<div class="day blank"></div>`;
+  for(let d=1;d<=dim;d++){
+    const iso=`${m}-${pad(d)}`;
+    const items=vis.filter(c=>c.date&&iso>=c.date&&iso<=(c.endDate||c.date)).sort((a,b)=>(b.size==="long")-(a.size==="long")||(a.status==="suggested")-(b.status==="suggested"));
+    const prot=isProt(iso);
+    h+=`<div class="day${prot?" prot":""}${iso===today?" today":""}" data-drop="day" data-date="${iso}"><div class="dn"><b>${d}</b>${prot&&(d===1||PROTECTED.some(p=>p.from===iso))?`<span class="pl">protected</span>`:""}<button class="addhere" data-act="addday" data-date="${iso}" aria-label="Add on ${MN[mo-1]} ${d}">+</button></div>${items.map(c=>miniHTML(c,iso)).join("")}${calDayHTML(iso)}</div>`;
+  }
+  const tail=(7-((lead+dim)%7))%7; for(let i=0;i<tail;i++) h+=`<div class="day blank"></div>`;
+  h+=`</div></div><aside class="tray">`;
+  const und=planCards().filter(c=>!c.date&&c.month===m).sort(byOrder);
+  h+=`<div class="traybox" data-drop="tray" data-month="${m}"><h3>${MN[mo-1]}, no date yet</h3>${und.length?`<div class="wrap">${und.map(cardHTML).join("")}</div>`:`<span class="hint">Drop a day's card here to undate it.</span>`}</div>`;
+  if(showSugg()){const su=suggestions().filter(c=>!c.date&&c.month===m);
+    if(su.length) h+=`<div class="traybox"><h3>From the digest, no date</h3><div class="wrap">${su.map(cardHTML).join("")}</div></div>`;}
+  const hold=planCards().filter(c=>!c.date&&(c.month||"none")==="none").sort(byOrder);
+  h+=`<div class="traybox hatch" data-drop="tray" data-month="none"><h3>Holding area</h3>${hold.length?`<div class="wrap">${hold.map(cardHTML).join("")}</div>`:`<span class="hint">Nothing waiting.</span>`}</div>`;
+  return h+`</aside></div>`;
+}
+const weekStart=iso=>dAdd(iso,-dParse(iso).getDay());
+function weekLabel(w){const t=weekStart(todayISO()); return w===t?"This week":w===dAdd(t,7)?"Next week":`Week of ${fmtRange(w)}`;}
+function evHTML(c){
+  const d=dParse(c.date), link=safeUrl(c.url), on=c.status!=="suggested"&&c.status!=="dropped";
+  const same=planCards().filter(o=>o.id!==c.id&&o.date&&c.date<=(o.endDate||o.date)&&(c.endDate||c.date)>=o.date);
+  return `<article class="ev${on?" on":""}${c.status==="dropped"?" off":""}">
+    <div class="evdate"><b>${DOW[d.getDay()]}</b><span>${esc(fmtRange(c.date,c.endDate))}</span></div>
+    <div class="evbody"><div class="evname">${esc(c.name)}${isProt(c.date)?`<span class="tag">protected window</span>`:""}</div>
+      ${c.notes?`<div class="evnotes">${esc(c.notes)}</div>`:""}
+      <div class="evmeta">${link?`<a href="${esc(link)}" target="_blank" rel="noopener">Details ↗</a>`:""}${same.length?`<span>Same day: ${same.map(o=>esc(o.name)).join(", ")}</span>`:""}${calOverlap(c).length&&c.source!=="Google Calendar"?`<span>On your calendar: ${calOverlap(c).map(x=>esc(x.d?fmtH(x.h)+" "+x.t:x.t)).join(", ")}</span>`:""}${c.source?`<span>${esc(c.source)}</span>`:""}</div></div>
+    <div class="evacts">${c.status==="suggested"?`<button class="primary" data-act="keep" data-id="${esc(c.id)}">Add to board</button><button data-act="drop" data-id="${esc(c.id)}">Pass</button>`
+      :on?`<span class="onlbl">✓ On the board</span><button data-act="unkeep" data-id="${esc(c.id)}">Undo</button>`
+      :`<button data-act="unkeep" data-id="${esc(c.id)}">Bring back</button>`}</div>
+  </article>`;
+}
+function eventsHTML(){
+  const feedOn=!settings||settings.digestFeed!==false;
+  const evs=allCards().filter(c=>c.source&&c.date&&upcoming(c)).sort((a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name)));
+  const live=evs.filter(c=>c.status!=="dropped"), dropped=evs.filter(c=>c.status==="dropped");
+  const pending=live.filter(c=>c.status==="suggested").length;
+  const planName=esc((plans.find(p=>p.id===activePlan())||{}).name||"this plan");
+  let h=head("Events",`Picks from the events digest and from your Google Calendar. Add the ones you want and they go on the board in ${planName}; the rest drop off once they pass.`);
+  h+=`<div class="bar"><button data-act="feed" title="When off, new digests stop adding events here">${feedOn?"Digest feed: on":"Digest feed: off"}</button>${pending?`<button data-act="clearsugg" class="danger">${confirm==="sugg"?`Confirm: pass on all ${pending}`:"Pass on all"}</button>`:""}</div>`;
+  if(!live.length) h+=`<div class="notice">No upcoming events to sort. New picks show up here after each digest and calendar sync.</div>`;
+  else {
+    const groups=new Map(); for(const c of live){const w=weekStart(c.date); if(!groups.has(w)) groups.set(w,[]); groups.get(w).push(c);}
+    h+=`<div class="evlist">`; for(const [w,cs] of groups) h+=`<section class="evweek"><h2>${weekLabel(w)}</h2>${cs.map(evHTML).join("")}</section>`; h+=`</div>`;
+  }
+  if(dropped.length) h+=`<details class="evdropped"><summary>Passed on (${dropped.length})</summary>${dropped.map(evHTML).join("")}</details>`;
+  return h;
+}
+function renderDrawer(){
+  const c=selected&&card(selected);
+  if(!c){selected=null; drawerHost.innerHTML=""; return;}
+  const opt=(arr,v)=>arr.map(a=>`<option value="${esc(a[0])}"${a[0]===(v||"")?" selected":""}>${esc(a[1])}</option>`).join("");
+  const months=[...new Set([...monthRange(),c.month].filter(x=>x&&x!=="none"))].sort().map(m=>[m,`${ymLabel(m)} ${m.slice(0,4)}`]).concat([["none","Holding area"]]);
+  const link=safeUrl(c.url);
+  drawerHost.innerHTML=`<aside class="drawer" aria-label="Edit card">
+    <div class="dhead"><h2>${esc(c.name)||"New plan"}</h2><button data-act="close" class="xbtn" aria-label="Close">✕</button></div>
+    ${calOverlap(c).length?`<div class="calline">Also on your calendar: ${calOverlap(c).map(x=>esc(x.d?`${fmtRange(x.d)} ${fmtH(x.h)} ${x.t}`:`${x.t} (${fmtRange(x.s,x.e)})`)).join("; ")}</div>`:""}
+    ${c.status==="suggested"?`<div class="banner"><span>Suggested by ${esc(c.source||"the events digest")}. Keep it to add it to ${esc((plans.find(p=>p.id===activePlan())||{}).name||"this plan")}.</span><div class="row"><button data-act="keep" data-id="${esc(c.id)}">Keep</button><button data-act="drop" data-id="${esc(c.id)}">Drop</button></div></div>`:""}
+    <div class="field"><label class="label" for="f-name">Name</label><input id="f-name" data-k="name" value="${esc(c.name)}"></div>
+    <div class="row2">
+      <div class="field"><label class="label" for="f-date">Start date</label><input id="f-date" type="date" data-k="date" value="${esc(c.date||"")}"></div>
+      <div class="field"><label class="label" for="f-end">End date</label><input id="f-end" type="date" data-k="endDate" value="${esc(c.endDate||"")}"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label class="label" for="f-month">Month</label><select id="f-month" data-k="month"${c.date?" disabled title=\"Set by the start date\"":""}>${opt(months,c.date?ymOf(c.date):(c.month||"none"))}</select></div>
+      <div class="field"><label class="label" for="f-when">Date note</label><input id="f-when" data-k="when" value="${esc(c.when||"")}" placeholder="late Jan, TBD"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label class="label" for="f-size">Length</label><select id="f-size" data-k="size">${opt(SIZES,c.size)}</select></div>
+      <div class="field"><label class="label" for="f-kind">Type</label><select id="f-kind" data-k="kind">${opt(KINDS,c.kind||"")}</select></div>
+    </div>
+    <div class="field"><label class="label" for="f-cert">Certainty</label><select id="f-cert" data-k="cert">${opt(CERTS,c.cert)}</select></div>
+    <div class="field"><label class="label" for="f-who">Who</label><input id="f-who" data-k="who" value="${esc(c.who||"")}"></div>
+    <div class="field"><label class="label" for="f-next">Next step</label><input id="f-next" data-k="next" value="${esc(c.next||"")}"></div>
+    <div class="field"><label class="label" for="f-url">Link${link?` · <a href="${esc(link)}" target="_blank" rel="noopener">open</a>`:""}</label><input id="f-url" data-k="url" value="${esc(c.url||"")}" placeholder="https://"></div>
+    <div class="field"><label class="label" for="f-notes">Notes</label><textarea id="f-notes" data-k="notes">${esc(c.notes||"")}</textarea></div>
+    <div class="foot"><button data-act="deltrip" class="danger">${confirm==="trip"?"Confirm delete":"Delete"}</button><button data-act="close" class="primary">Done</button></div>
+  </aside>`;
+}
+
+// ---------- actions ----------
+function openCard(id){selected=id; confirm=null; renderMain(); renderDrawer();}
+function nextOrder(){return Date.now()%1e9;}
+function addCard(opts){
+  const data={name:"New plan",plan:activePlan(),status:"active",month:"none",date:null,endDate:null,size:"weekend",cert:"idea",kind:"",when:"",who:"",next:"",notes:"",url:"",order:nextOrder()};
+  Object.assign(data,opts);
+  if(data.date) data.month=ymOf(data.date);
+  const id=createCard(data); openCard(id);
+  const n=document.getElementById("f-name"); if(n){n.focus(); n.select();}
+}
+function applyCol(patch,c,col){
+  if(rows()==="size"){ if(col==="class") patch.kind="class"; else { patch.kind=""; if(col==="local") patch.size="local"; else if(c.size==="local") patch.size="weekend"; } }
+  else if(rows()==="cert") patch.cert=col;
+}
+function setView(v){view=v; if(/^\d{4}-\d{2}$/.test(v)) lastMonth=v; try{localStorage.setItem("season-board-view",v); if(lastMonth) localStorage.setItem("season-board-month",lastMonth);}catch(e){} selected=null; confirm=null; render(); window.scrollTo(0,0);}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return;
+  const a=b.dataset.act;
+  if(a!=="delplan"&&a!=="deltrip"&&a!=="clearsugg") confirm=null;
+  if(a==="tab"){setSettings({activePlan:b.dataset.id}); selected=null; render();}
+  else if(a==="dup"){const src=activePlan(); const id=uid(); const name=((plans.find(p=>p.id===src)||{}).name||"Plan")+" copy";
+    setPlan(id,{name,order:plans.length}); for(const c of planCards()){const d=Object.assign({},c); delete d.id; d.plan=id; createCard(d);} setSettings({activePlan:id}); editingTab=id; render();}
+  else if(a==="rename"){editingTab=activePlan(); renderMain();}
+  else if(a==="delplan"){ if(confirm==="plan"){const id=activePlan(); for(const c of allCards().filter(c=>c.plan===id)) deleteCard(c.id); deletePlan(id); setSettings({activePlan:plans[0]&&plans[0].id}); confirm=null; selected=null;} else confirm="plan"; render();}
+  else if(a==="rows"){setSettings({rows:b.dataset.v}); renderMain();}
+  else if(a==="sugg"){setSettings({showSuggestions:b.dataset.v==="on"}); renderMain();}
+  else if(a==="calday"){const d=b.dataset.date; calOpen.has(d)?calOpen.delete(d):calOpen.add(d); renderMain();}
+  else if(a==="calshow"){setSettings({showCalendar:b.dataset.v==="on"}); renderMain();}
+  else if(a==="feed"){setSettings({digestFeed:settings&&settings.digestFeed===false}); renderMain();}
+  else if(a==="clearsugg"){ if(confirm==="sugg"){for(const c of suggestions().filter(upcoming)) patchCard(c.id,{status:"dropped"}); confirm=null;} else confirm="sugg"; render();}
+  else if(a==="keep"){const k=card(b.dataset.id); patchCard(b.dataset.id,{status:"active",plan:activePlan(),cert:k&&k.cert==="idea"?"likely":(k&&k.cert)||"likely"}); render();}
+  else if(a==="unkeep"){patchCard(b.dataset.id,{status:"suggested",plan:"*",cert:"idea"}); render();}
+  else if(a==="nav"){const v=b.dataset.v; setView(v==="month"?(lastMonth||ymOf(todayISO())):v);}
+  else if(a==="drop"){patchCard(b.dataset.id,{status:"dropped"}); if(selected===b.dataset.id) selected=null; render();}
+  else if(a==="add"){addCard(isMonthView()?{month:view}:{});}
+  else if(a==="addhere"){const p={month:b.dataset.month}; applyCol(p,{size:"weekend"},b.dataset.col); addCard(p);}
+  else if(a==="addday"){addCard({date:b.dataset.date,size:"local"});}
+  else if(a==="open"){setView(b.dataset.m);}
+  else if(a==="season"){setView("season");}
+  else if(a==="mprev"){setView(ymAdd(view,-1));}
+  else if(a==="mnext"){setView(ymAdd(view,1));}
+  else if(a==="close"){selected=null; render();}
+  else if(a==="deltrip"){ if(confirm==="trip"){deleteCard(selected); selected=null; confirm=null;} else confirm="trip"; render();}
+  else if(a==="firstplan"){const id=uid(); setPlan(id,{name:"Plan A",order:0}); setSettings({activePlan:id,rows:"size",showSuggestions:true,digestFeed:true}); render();}
+});
+drawerHost.addEventListener("input",e=>{
+  const k=e.target.dataset&&e.target.dataset.k; if(!k||!selected) return;
+  const c=card(selected); if(!c) return;
+  let v=e.target.value; const patch={[k]:v};
+  if(k==="date"){ if(v){patch.month=ymOf(v); if(c.endDate&&c.endDate<v) patch.endDate=null;} else {patch.date=null; patch.endDate=null;} }
+  if(k==="endDate"&&!v) patch.endDate=null;
+  if(k==="endDate"&&v&&c.date&&v<c.date) patch.endDate=c.date;
+  const isText=e.target.tagName==="TEXTAREA"||(e.target.tagName==="INPUT"&&e.target.type!=="date");
+  patchCard(selected,patch,{debounce:isText});
+  renderMain();
+  if(k==="name"){const h=drawerHost.querySelector("h2"); if(h) h.textContent=v||"New plan";}
+  if(k==="date"||k==="url"){const id=e.target.id; renderDrawer(); const el=document.getElementById(id); if(el){el.focus(); if(el.type!=="date"){try{el.setSelectionRange(el.value.length,el.value.length);}catch(_){}}}}
+});
+document.addEventListener("keydown",e=>{
+  if(e.target.id==="tabname"&&(e.key==="Enter"||e.key==="Escape")){ if(e.key==="Enter"){const v=e.target.value.trim(); if(v) setPlan(editingTab,{name:v,order:(plans.find(p=>p.id===editingTab)||{}).order||0});} editingTab=null; renderMain(); }
+  else if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.id&&(e.target.classList.contains("card")||e.target.classList.contains("mini"))) openCard(e.target.dataset.id);
+  else if(e.key==="Escape"&&selected){selected=null; render();}
+});
+document.addEventListener("focusout",e=>{ if(e.target.id==="tabname"&&editingTab){const v=e.target.value.trim(); const id=editingTab; editingTab=null; if(v&&v!==(plans.find(p=>p.id===id)||{}).name) setPlan(id,{name:v,order:(plans.find(p=>p.id===id)||{}).order||0}); setTimeout(renderMain,0);} });
+
+// ---------- drag (mouse + touch) ----------
+main.addEventListener("pointerdown",e=>{
+  if(e.target.closest("button")) return;
+  const el=e.target.closest(".card,.mini"); if(!el||e.button>0) return;
+  drag={id:el.dataset.id,el,x:e.clientX,y:e.clientY,started:false,ghost:null,over:null};
+  el.setPointerCapture(e.pointerId);
+});
+main.addEventListener("pointermove",e=>{
+  if(!drag) return;
+  if(!drag.started){ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return;
+    drag.started=true; const r=drag.el.getBoundingClientRect(); drag.dx=e.clientX-r.left; drag.dy=e.clientY-r.top;
+    const g=drag.el.cloneNode(true); g.classList.add("ghost"); g.style.width=r.width+"px"; document.body.appendChild(g); drag.ghost=g; drag.el.classList.add("dragging"); }
+  drag.ghost.style.left=(e.clientX-drag.dx)+"px"; drag.ghost.style.top=(e.clientY-drag.dy)+"px";
+  const under=document.elementFromPoint(e.clientX,e.clientY); const t=under&&under.closest("[data-drop]");
+  if(drag.over&&drag.over!==t) drag.over.classList.remove("over");
+  if(t) t.classList.add("over"); drag.over=t;
+  if(e.clientY>window.innerHeight-50) window.scrollBy(0,14); else if(e.clientY<50) window.scrollBy(0,-14);
+  const wrap=document.querySelector(".boardwrap,.cal"); if(wrap){const wr=wrap.getBoundingClientRect(); if(e.clientX>wr.right-40) wrap.scrollLeft+=12; else if(e.clientX<wr.left+40) wrap.scrollLeft-=12;}
+});
+function endDrag(e,cancel){
+  if(!drag) return; const d=drag; drag=null;
+  if(!d.started){ if(!cancel) openCard(d.id); return; }
+  d.ghost.remove(); if(d.over) d.over.classList.remove("over");
+  const t=d.over, c=card(d.id); if(cancel||!t||!c){renderMain(); return;}
+  const patch={}, kind=t.dataset.drop;
+  if(kind==="day"){ const dur=c.date&&c.endDate?dDiff(c.date,c.endDate):0; patch.date=t.dataset.date; patch.endDate=dur?dAdd(t.dataset.date,dur):null; patch.month=ymOf(t.dataset.date); }
+  else { const m=t.dataset.month; patch.month=m; if(kind==="tray"||(c.date&&ymOf(c.date)!==m)){patch.date=null; patch.endDate=null;} if(kind==="season") applyCol(patch,c,t.dataset.col); }
+  if(kind!=="day"){
+    const others=[...t.querySelectorAll(".card")].filter(x=>x.dataset.id!==d.id);
+    let idx=others.length;
+    for(let i=0;i<others.length;i++){const r=others[i].getBoundingClientRect(); if(e.clientY<r.top||(e.clientY<=r.bottom&&e.clientX<r.left+r.width/2)){idx=i;break;}}
+    const ids=others.map(x=>x.dataset.id); ids.splice(idx,0,d.id);
+    ids.forEach((id,i)=>{ if(id===d.id) patch.order=i+1; else { const o=card(id); if(o&&o.order!==i+1) patchCard(id,{order:i+1}); } });
+  }
+  patchCard(d.id,patch); renderMain();
+}
+main.addEventListener("pointerup",e=>endDrag(e,false));
+main.addEventListener("pointercancel",e=>endDrag(e,true));
+
+// ---------- boot ----------
+function maybeReady(){
+  if(gotCards&&gotPlans&&gotSettings&&dbState!=="ready"&&dbState!=="error"){dbState="ready"; clearTimeout(slowTimer);}
+  if(document.activeElement&&drawerHost.contains(document.activeElement)) renderMain(); else render();
+}
+let slowTimer=null;
+function boot(){
+  slowTimer=setTimeout(()=>{if(dbState==="loading"){dbState="slow"; renderMain();}},10000);
+  const fail=e=>{dbState="error"; errText=(e&&e.code)||"error"; clearTimeout(slowTimer); renderMain();};
+  db.collection("cards").onSnapshot(snap=>{
+    const m=new Map(); for(const d of snap.docs){ m.set(d.id,Object.assign({},d.data())); }
+    snapCards=m; gotCards=true; maybeReady();
+  },fail);
+  db.collection("plans").onSnapshot(snap=>{
+    plans=snap.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(a.order||0)-(b.order||0)); gotPlans=true; maybeReady();
+  },fail);
+  db.doc("calendar/mirror").onSnapshot(s=>{ calMirror=s.exists?Object.assign({},s.data()):null; calErr=""; if(dbState==="ready"){ if(document.activeElement&&drawerHost.contains(document.activeElement)) renderMain(); else render(); } },e=>{ calErr=(e&&e.code)||"error"; calMirror=null; if(dbState==="ready") renderMain(); });
+  db.doc("settings/board").onSnapshot(s=>{ if(!inflight||!settings) settings=s.exists?Object.assign({},s.data()):(settings||null); PROTECTED=Array.isArray(settings&&settings.protected)?settings.protected.filter(p=>p&&p.from&&p.to):[]; gotSettings=true; maybeReady(); },fail);
+}
+renderMain();
+if(window.claude&&window.claude.use){
+  window.claude.use("db").then(api=>{ if(!api){dbState="none"; renderMain(); return;} db=api; boot(); }).catch(()=>{dbState="none"; renderMain();});
+} else { dbState="none"; renderMain(); }
+})();
+</script>
+</body>
+</html>

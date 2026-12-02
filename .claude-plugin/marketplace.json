@@ -1,0 +1,43 @@
+{
+  "name": "dazuck-skills",
+  "owner": {
+    "name": "Danny Zuckerman"
+  },
+  "metadata": {
+    "description": "Claude skills built for one person's real work and shared as-is: each one is a folder, and your own context lives outside it.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "designing",
+      "description": "Design work in a real codebase that trains the person directing it: a fidelity ladder, a seeded creative pass with concept art, an image-only critic that scores per axis, and recorded walkthrough takes for review.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Danny Zuckerman"
+      },
+      "license": "MIT",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/designing"
+      ],
+      "agents": [
+        "./skills/designing/agents/design-critic.md"
+      ]
+    },
+    {
+      "name": "plan-board",
+      "description": "Build your own month-by-month planning board as a claude.ai artifact: trips sized by length, shaded by certainty, fed by your events and calendar.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Danny Zuckerman"
+      },
+      "license": "MIT",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/plan-board"
+      ]
+    }
+  ]
+}

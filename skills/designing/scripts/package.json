@@ -1,0 +1,9 @@
+{
+  "name": "designing-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Runtime deps for the designing skill's scripts (Playwright for shoot.mjs, take.mjs and reel.mjs). Install once in this folder: npm install; then npx playwright install chromium if the browser build is absent.",
+  "dependencies": {
+    "playwright": "1.57.0"
+  }
+}

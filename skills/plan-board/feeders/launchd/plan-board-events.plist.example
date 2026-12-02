@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Copy to ~/Library/LaunchAgents/local.plan-board-events.plist, replace /PATH/TO, then:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.plan-board-events.plist -->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>local.plan-board-events</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/zsh</string>
+      <string>/PATH/TO/plan-board/feeders/events-import.sh</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <array>
+      <dict><key>Minute</key><integer>20</integer></dict>
+    </array>
+    <key>StandardErrorPath</key>
+    <string>/tmp/plan-board-events.err</string>
+  </dict>
+</plist>
