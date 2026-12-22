@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plan Board</title>
+<meta name="claude:search" content="A planning board with one row per month and columns for local outings, trips away and classes. Drag cards between months, sort suggested events, see what needs booking ahead, and browse ideas that have no date yet. Four views: Outlook, Month, Events and Ideas. Also called a season planner, trip planner or family calendar board.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
 <style>
-/* Layout: Plan Board, three views. Outlook = one row per month with Local / Trips / Classes columns; Month = a day calendar plus a tray of undated cards. Card size = length, fill strength = certainty, dotted = suggested by the events digest. */
+/* Layout: Plan Board, four views. Outlook = one row per month with Local / Trips / Classes columns; Month = a day calendar plus a tray of undated cards. Card size = length, fill strength = certainty, dotted = suggested by the events digest. Ideas = undated things, a few picked for now, the rest to browse. */
 :root{
   --bg:#eef1f5; --surface:#ffffff; --line:#d6dce5; --text:#17202b; --muted:#5e6b7b;
   --ink:#1d4f8c; --on-ink:#ffffff; --lane:#e4e9f0; --warn:#a4561b; --ok:#2f7a4f; --sugg:#7a5a12; --shade:#f6efe4;
@@ -151,6 +152,29 @@ button.linkish{border:0;background:none;padding:0;color:inherit;text-align:left}
 .dhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .xbtn{font-size:15px;line-height:1;padding:7px 10px;flex:none}
 
+/* book ahead + ideas */
+.book{border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));border-radius:12px;background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.book h2,.idsec>h2{font-family:var(--display);font-size:17px;margin:0;font-weight:700}
+.bk{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:7px 0;border-top:1px solid var(--line)}
+.book h2+.bk{border-top:0}
+.bkby{font-family:var(--mono);font-size:13px;padding-top:1px}
+.bkby.hot{color:var(--warn);font-weight:700}
+.bk .evname button{font-weight:600;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.bkat{white-space:nowrap;color:var(--muted);font-weight:400;font-size:13px;margin-left:4px}
+.evnotes a{color:var(--ink)}
+.book details summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0 0}
+.idsec{display:flex;flex-direction:column;gap:8px}
+.idsec>h2 small{font:400 12.5px var(--body);color:var(--muted);margin-left:8px}
+.why{margin-top:3px;font-size:14px;max-width:70ch}
+.idgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:8px}
+.idea{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+.idea .evacts{justify-content:flex-start;margin-top:auto;padding-top:6px}
+.idea .evmeta{margin-top:2px}
+.idfilter{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.idfilter input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 10px;width:min(260px,100%)}
+.idgroup{margin:14px 0 6px;font-size:13px;font-weight:600;color:var(--muted)}
+@media (max-width:640px){.bk{grid-template-columns:minmax(0,1fr)}.bk .evacts{justify-content:flex-start}.idfilter input{font-size:16px}.seg.nav button{padding:5px 8px}}
+
 /* calendar mirror (read-only) */
 .calbar{font-size:11px;line-height:1.25;padding:2px 6px;border-radius:4px;background:color-mix(in srgb,var(--muted) 16%,transparent);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .calbar.hol{background:transparent;padding:0 2px;font-style:italic}
@@ -203,8 +227,11 @@ const pending={};          // id -> patch not yet written (typing)
 const chains={};           // id -> promise chain (one write at a time per doc)
 let inflight=0;
 let lastMonth=null, calMirror=null, calErr=""; const calOpen=new Set(); let view="season", selected=null, editingTab=null, confirm=null, drag=null;
-try{const v=localStorage.getItem("season-board-view"); if(v==="season"||v==="events"||/^\d{4}-\d{2}$/.test(v)) view=v; lastMonth=localStorage.getItem("season-board-month");}catch(e){}
+let ideaList=null, ideaStates=new Map(), review=null, ideaWho="all", ideaQ="";
+const HASH={outlook:"season",events:"events",ideas:"ideas"};
+try{const v=localStorage.getItem("season-board-view"); if(v==="season"||v==="events"||v==="ideas"||/^\d{4}-\d{2}$/.test(v)) view=v; lastMonth=localStorage.getItem("season-board-month");}catch(e){}
 if(/^\d{4}-\d{2}$/.test(view)) lastMonth=view;
+if(HASH[location.hash.slice(1)]) view=HASH[location.hash.slice(1)];
 const main=document.getElementById("main"), drawerHost=document.getElementById("drawerhost");
 
 // ---------- helpers ----------
@@ -306,8 +333,8 @@ const isMonthView=()=>/^\d{4}-\d{2}$/.test(view);
 const upcoming=c=>(c.endDate||c.date||"9999-12-31")>=todayISO();
 const digestCount=()=>suggestions().filter(upcoming).length;
 function nav(){
-  const n=digestCount();
-  return `<span class="seg nav" role="group" aria-label="View"><button data-act="nav" data-v="season" aria-pressed="${view==="season"}">Outlook</button><button data-act="nav" data-v="month" aria-pressed="${isMonthView()}">Month</button><button data-act="nav" data-v="events" aria-pressed="${view==="events"}">Events${n?`<span class="count">${n}</span>`:""}</button></span>`;
+  const n=digestCount(), np=ideaPicks().length;
+  return `<span class="seg nav" role="group" aria-label="View"><button data-act="nav" data-v="season" aria-pressed="${view==="season"}">Outlook</button><button data-act="nav" data-v="month" aria-pressed="${isMonthView()}">Month</button><button data-act="nav" data-v="events" aria-pressed="${view==="events"}">Events${n?`<span class="count">${n}</span>`:""}</button><button data-act="nav" data-v="ideas" aria-pressed="${view==="ideas"}">Ideas${np?`<span class="count">${np}</span>`:""}</button></span>`;
 }
 function head(title,sub,extra){
   return `<header class="top"><div><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:""}</div><div class="group">${extra||""}${nav()}<span class="status" id="status"></span></div></header>`;
@@ -347,7 +374,9 @@ function renderMain(){
     main.innerHTML=`<header class="top"><div><h1>Plan Board</h1><div class="sub">No plans yet</div></div></header><div class="notice">Start a plan, then add trips, outings and classes month by month.<br><br><button class="primary" data-act="firstplan">Start a plan</button></div>`; return;
   }
   const keepScroll=document.querySelector(".boardwrap")?.scrollLeft||0;
-  main.innerHTML=(view==="season"?seasonHTML():view==="events"?eventsHTML():monthHTML(view));
+  const q0=document.activeElement, typing=q0&&q0.id==="ideaq"?[q0.selectionStart,q0.selectionEnd]:null;
+  main.innerHTML=(view==="season"?seasonHTML():view==="events"?eventsHTML():view==="ideas"?ideasHTML():monthHTML(view));
+  if(typing){const q=document.getElementById("ideaq"); if(q){q.focus(); q.setSelectionRange(typing[0],typing[1]);}}
   const bw=document.querySelector(".boardwrap"); if(bw) bw.scrollLeft=keepScroll;
   if(editingTab){const i=document.getElementById("tabname"); if(i){i.focus(); i.select();}}
   setStatus();
@@ -363,7 +392,7 @@ function seasonHTML(){
   const C=cols(), months=monthRange();
   const first=months[0], last=months[months.length-1];
   const tmpl=rows()==="size"?"128px minmax(170px,1fr) minmax(300px,2fr) minmax(220px,1.2fr)":`128px repeat(${C.length},minmax(150px,1fr))`;
-  let h=head("Outlook",`${ymLabel(first)} ${first.slice(0,4)} – ${ymLabel(last)} ${last.slice(0,4)} · drag cards between months and columns · click a month to see its days`)+toolbar();
+  let h=head("Outlook",`${ymLabel(first)} ${first.slice(0,4)} – ${ymLabel(last)} ${last.slice(0,4)} · drag cards between months and columns · click a month to see its days`)+toolbar()+bookHTML();
   h+=`<div class="boardwrap"><div class="board" style="grid-template-columns:${tmpl}"><div class="corner"></div>`;
   for(const [k,l,d] of C) h+=`<div class="colhead"><b>${l}</b><small>${d}</small></div>`;
   const sugg=suggestions().filter(upcoming);
@@ -418,6 +447,92 @@ function monthHTML(m){
   h+=`<div class="traybox hatch" data-drop="tray" data-month="none"><h3>Holding area</h3>${hold.length?`<div class="wrap">${hold.map(cardHTML).join("")}</div>`:`<span class="hint">Nothing waiting.</span>`}</div>`;
   return h+`</aside></div>`;
 }
+// ---------- book ahead: what needs buying or reserving before its date ----------
+// From the card itself (bookBy, bookWhy, bookWhat) or from the scheduled review (review/current.book).
+const bookWhatOf=c=>c.bookWhat||"tickets";
+function bookItems(){
+  const out=[], seen=new Set();
+  const add=(c,what,by,why)=>{
+    if(!c||c.status==="dropped"||!upcoming(c)||(monthOfCard(c)!=="none"&&monthOfCard(c)<ymOf(todayISO()))) return;
+    if(c.status!=="suggested"&&c.plan!==activePlan()) return;
+    if((c.bookDone||[]).includes(what)||seen.has(c.id+"|"+what)) return;
+    seen.add(c.id+"|"+what); out.push({c,what,by:by||"",why:why||""});
+  };
+  for(const c of allCards()) if(c.bookBy||c.bookWhy) add(c,bookWhatOf(c),c.bookBy,c.bookWhy);
+  for(const b of (review&&review.book)||[]) add(card(b.card),b.what||"tickets",b.by,b.why);
+  const key=x=>x.by||(x.c.date?dAdd(x.c.date,-14):"9999");
+  return out.sort((a,b)=>key(a).localeCompare(key(b)));
+}
+function bookRow(x){
+  const {c,what,by,why}=x, link=safeUrl(c.url), left=by?dDiff(todayISO(),by):null;
+  const at=`data-id="${esc(c.id)}" data-what="${esc(what)}"`;
+  return `<div class="bk"><div class="bkby${left!==null&&left<=7?" hot":""}">${by?(left<0?"was ":"by ")+esc(fmtRange(by)):"soon"}</div>
+    <div><div class="evname"><button class="linkish" data-act="opencard" data-id="${esc(c.id)}">${esc(c.name)}</button>${label(c)?` <span class="bkat">${esc(label(c))}</span>`:""}${c.status==="suggested"?`<span class="tag">not on the board yet</span>`:""}</div>
+      <div class="evnotes">Book ${esc(what)}${why?` · ${esc(why)}`:""}${link?` · <a href="${esc(link)}" target="_blank" rel="noopener">Details ↗</a>`:""}</div></div>
+    <div class="evacts"><button data-act="booked" ${at}>Booked</button><button data-act="nobook" ${at}>Not needed</button></div></div>`;
+}
+function bookHTML(){
+  const xs=bookItems(); if(!xs.length) return "";
+  return `<section class="book" aria-label="Book ahead"><h2>Book ahead</h2>${xs.slice(0,3).map(bookRow).join("")}${xs.length>3?`<details${bookOpen?" open":""}><summary>${xs.length-3} more to book</summary>${xs.slice(3).map(bookRow).join("")}</details>`:""}</section>`;
+}
+let bookOpen=false;
+function bookTag(c){const x=bookItems().find(x=>x.c.id===c.id); return x?`<span class="tag">${x.by?`Book by ${esc(fmtRange(x.by))}`:"Book soon"}</span>`:"";}
+
+// ---------- ideas: things with no date of their own ----------
+// ideas/list is a copy of the owner's list (written by a feeder); ideaState/<id> holds what they did with one here.
+const WHO=[["date","Date"],["family","Family"],["friends","Friends"],["solo","Solo"]];
+const ideaItems=()=>((ideaList&&ideaList.items)||[]).filter(i=>i&&i.id&&i.name&&(!i.closes||i.closes>=todayISO()));
+function ideaStatus(i){
+  const s=ideaStates.get(i.id); if(!s) return "";
+  if(s.state==="snoozed") return s.until>todayISO()?"snoozed":"";
+  if(s.state==="planned"){const c=snapCards.get(s.cardId); return c&&c.status!=="dropped"?"planned":"";}
+  return s.state==="done"?"done":"";
+}
+function ideaPicks(){
+  const by=new Map(ideaItems().map(i=>[i.id,i]));
+  return ((review&&review.picks)||[]).filter(p=>by.has(p.id)&&!ideaStatus(by.get(p.id))&&(!p.date||p.date>=todayISO())).map(p=>({p,i:by.get(p.id)})).slice(0,3);
+}
+function setIdea(id,data){ideaStates.set(id,data); queue("idea:"+id,()=>db.collection("ideaState").doc(id).set(data));}
+function agoDay(iso){const t=Date.parse(iso||""); if(!t) return ""; const d=new Date(t), n=dDiff(dISO(d),todayISO()); return n<=0?"today":n===1?"yesterday":fmtRange(dISO(d));}
+function ideaMeta(i){
+  const link=safeUrl(i.url), who=(i.who||[]).map(w=>(WHO.find(x=>x[0]===w)||[])[1]).filter(Boolean).join(", ");
+  return `<div class="evmeta">${link?`<a href="${esc(link)}" target="_blank" rel="noopener">Details ↗</a>`:""}${who?`<span>${esc(who)}</span>`:""}${i.source?`<span>${esc(i.source)}</span>`:""}</div>`;
+}
+function ideaActs(i,first){
+  const id=`data-id="${esc(i.id)}"`, st=ideaStatus(i);
+  if(st==="planned") return `<div class="evacts"><span class="onlbl">✓ On the board</span><button data-act="opencard" data-id="${esc(ideaStates.get(i.id).cardId)}">Open</button></div>`;
+  if(st) return `<div class="evacts"><button data-act="ideaback" ${id}>Bring back</button></div>`;
+  return `<div class="evacts"><button${first?' class="primary"':""} data-act="ideaplan" ${id}>Plan it</button>${first?`<button data-act="ideasnooze" ${id}>Not now</button>`:""}<button data-act="ideadone" ${id}>Done it</button></div>`;
+}
+const ideaCard=i=>`<article class="idea"><div class="evname">${esc(i.name)}${i.closes?`<span class="tag">until ${esc(fmtRange(i.closes))}</span>`:""}</div>${i.notes?`<div class="evnotes">${esc(i.notes)}</div>`:""}${ideaMeta(i)}${ideaActs(i)}</article>`;
+const SEASON={winter:[12,1,2,3],spring:[3,4,5,6],summer:[5,6,7,8,9],fall:[9,10,11]};
+const outOfSeason=i=>!!SEASON[i.season]&&!SEASON[i.season].includes(Number(todayISO().slice(5,7)));
+function ideaListHTML(){
+  const q=ideaQ.trim().toLowerCase();
+  const xs=ideaItems().filter(i=>i.kind!=="run"&&!["snoozed","done"].includes(ideaStatus(i))&&(ideaWho==="all"||(i.who||[]).includes(ideaWho))&&(!q||`${i.name} ${i.notes||""} ${i.section||""}`.toLowerCase().includes(q)));
+  if(!xs.length) return `<div class="notice">Nothing on your list matches.</div>`;
+  const g=new Map(), off=[]; for(const i of xs){ if(outOfSeason(i)){off.push(i); continue;} const k=i.section||"Everything else"; if(!g.has(k)) g.set(k,[]); g.get(k).push(i);}
+  return [...g].map(([k,v])=>`<h3 class="idgroup">${esc(k)}</h3><div class="idgrid">${v.map(ideaCard).join("")}</div>`).join("")
+    +(off.length?`<details class="evdropped"${q?" open":""} style="margin-top:14px"><summary>Out of season (${off.length})</summary><div class="idgrid" style="margin-top:8px">${off.map(ideaCard).join("")}</div></details>`:"");
+}
+function ideasHTML(){
+  const all=ideaItems(), ps=ideaPicks(), picked=new Set(ps.map(x=>x.i.id));
+  let h=head("Ideas","Things worth doing that don't have a date. The top picks are matched to your open time and the season; everything else is here to browse.");
+  if(!all.length) return h+`<div class="notice">No ideas yet. Your list of places and outings shows up here once it has been copied to the board.</div>`;
+  h+=`<section class="idsec"><h2>Good right now${review&&review.asOf?`<small>checked ${esc(agoDay(review.asOf))}</small>`:""}</h2>`;
+  h+=ps.length?ps.map(({p,i})=>{const d=p.date?dParse(p.date):null;
+    return `<article class="ev"><div class="evdate">${d?`<b>${DOW[d.getDay()]}</b><span>${esc(fmtRange(p.date))}</span>`:`<b>Open</b>`}</div>
+      <div class="evbody"><div class="evname">${esc(i.name)}${i.closes?`<span class="tag">until ${esc(fmtRange(i.closes))}</span>`:""}</div><div class="why">${esc(p.why)}</div>
+      ${p.check?`<div class="evnotes">Check first: ${esc(p.check)}</div>`:""}${ideaMeta(i)}</div>${ideaActs(i,true)}</article>`;}).join("")
+    :`<div class="notice">${esc((review&&!(review.picks||[]).length&&review.none)||"Nothing to suggest at the moment.")}</div>`;
+  h+=`</section>`;
+  const runs=all.filter(i=>i.kind==="run"&&!picked.has(i.id)&&!["snoozed","done"].includes(ideaStatus(i))).sort((a,b)=>(a.closes||"9999").localeCompare(b.closes||"9999"));
+  if(runs.length) h+=`<section class="idsec"><h2>Open for a while<small>shows and seasons, soonest to close first</small></h2><div class="idgrid">${runs.map(ideaCard).join("")}</div></section>`;
+  h+=`<section class="idsec"><h2>Your list</h2><div class="idfilter"><span class="seg" role="group" aria-label="Who it suits">${[["all","All"],...WHO].map(([k,l])=>`<button data-act="ideawho" data-v="${k}" aria-pressed="${ideaWho===k}">${l}</button>`).join("")}</span><input id="ideaq" type="search" placeholder="Search your list" aria-label="Search your list" value="${esc(ideaQ)}"></div><div id="idealist">${ideaListHTML()}</div></section>`;
+  const aside=all.filter(i=>["snoozed","done"].includes(ideaStatus(i)));
+  if(aside.length) h+=`<details class="evdropped"><summary>Set aside (${aside.length})</summary><div class="idgrid" style="margin-top:8px">${aside.map(ideaCard).join("")}</div></details>`;
+  return h;
+}
 const weekStart=iso=>dAdd(iso,-dParse(iso).getDay());
 function weekLabel(w){const t=weekStart(todayISO()); return w===t?"This week":w===dAdd(t,7)?"Next week":`Week of ${fmtRange(w)}`;}
 function evHTML(c){
@@ -425,7 +540,7 @@ function evHTML(c){
   const same=planCards().filter(o=>o.id!==c.id&&o.date&&c.date<=(o.endDate||o.date)&&(c.endDate||c.date)>=o.date);
   return `<article class="ev${on?" on":""}${c.status==="dropped"?" off":""}">
     <div class="evdate"><b>${DOW[d.getDay()]}</b><span>${esc(fmtRange(c.date,c.endDate))}</span></div>
-    <div class="evbody"><div class="evname">${esc(c.name)}${isProt(c.date)?`<span class="tag">protected window</span>`:""}</div>
+    <div class="evbody"><div class="evname">${esc(c.name)}${isProt(c.date)?`<span class="tag">protected window</span>`:""}${bookTag(c)}</div>
       ${c.notes?`<div class="evnotes">${esc(c.notes)}</div>`:""}
       <div class="evmeta">${link?`<a href="${esc(link)}" target="_blank" rel="noopener">Details ↗</a>`:""}${same.length?`<span>Same day: ${same.map(o=>esc(o.name)).join(", ")}</span>`:""}${calOverlap(c).length&&c.source!=="Google Calendar"?`<span>On your calendar: ${calOverlap(c).map(x=>esc(x.d?fmtH(x.h)+" "+x.t:x.t)).join(", ")}</span>`:""}${c.source?`<span>${esc(c.source)}</span>`:""}</div></div>
     <div class="evacts">${c.status==="suggested"?`<button class="primary" data-act="keep" data-id="${esc(c.id)}">Add to board</button><button data-act="drop" data-id="${esc(c.id)}">Pass</button>`
@@ -440,7 +555,7 @@ function eventsHTML(){
   const pending=live.filter(c=>c.status==="suggested").length;
   const planName=esc((plans.find(p=>p.id===activePlan())||{}).name||"this plan");
   let h=head("Events",`Picks from the events digest and from your Google Calendar. Add the ones you want and they go on the board in ${planName}; the rest drop off once they pass.`);
-  h+=`<div class="bar"><button data-act="feed" title="When off, new digests stop adding events here">${feedOn?"Digest feed: on":"Digest feed: off"}</button>${pending?`<button data-act="clearsugg" class="danger">${confirm==="sugg"?`Confirm: pass on all ${pending}`:"Pass on all"}</button>`:""}</div>`;
+  h+=`<div class="bar"><button data-act="feed" title="When off, new digests stop adding events here">${feedOn?"Digest feed: on":"Digest feed: off"}</button>${pending?`<button data-act="clearsugg" class="danger">${confirm==="sugg"?`Confirm: pass on all ${pending}`:"Pass on all"}</button>`:""}</div>`+bookHTML();
   if(!live.length) h+=`<div class="notice">No upcoming events to sort. New picks show up here after each digest and calendar sync.</div>`;
   else {
     const groups=new Map(); for(const c of live){const w=weekStart(c.date); if(!groups.has(w)) groups.set(w,[]); groups.get(w).push(c);}
@@ -475,6 +590,10 @@ function renderDrawer(){
     <div class="field"><label class="label" for="f-cert">Certainty</label><select id="f-cert" data-k="cert">${opt(CERTS,c.cert)}</select></div>
     <div class="field"><label class="label" for="f-who">Who</label><input id="f-who" data-k="who" value="${esc(c.who||"")}"></div>
     <div class="field"><label class="label" for="f-next">Next step</label><input id="f-next" data-k="next" value="${esc(c.next||"")}"></div>
+    <div class="row2">
+      <div class="field"><label class="label" for="f-bookby">Book by</label><input id="f-bookby" type="date" data-k="bookBy" value="${esc(c.bookBy||"")}"></div>
+      <div class="field"><label class="label" for="f-bookwhy">Booking note</label><input id="f-bookwhy" data-k="bookWhy" value="${esc(c.bookWhy||"")}" placeholder="sells out fast"></div>
+    </div>
     <div class="field"><label class="label" for="f-url">Link${link?` · <a href="${esc(link)}" target="_blank" rel="noopener">open</a>`:""}</label><input id="f-url" data-k="url" value="${esc(c.url||"")}" placeholder="https://"></div>
     <div class="field"><label class="label" for="f-notes">Notes</label><textarea id="f-notes" data-k="notes">${esc(c.notes||"")}</textarea></div>
     <div class="foot"><button data-act="deltrip" class="danger">${confirm==="trip"?"Confirm delete":"Delete"}</button><button data-act="close" class="primary">Done</button></div>
@@ -523,15 +642,29 @@ document.addEventListener("click",e=>{
   else if(a==="season"){setView("season");}
   else if(a==="mprev"){setView(ymAdd(view,-1));}
   else if(a==="mnext"){setView(ymAdd(view,1));}
+  else if(a==="opencard"){openCard(b.dataset.id);}
+  else if(a==="booked"||a==="nobook"){const c=card(b.dataset.id); if(c){const w=b.dataset.what, patch={bookDone:[...(c.bookDone||[]).filter(x=>x!==w),w]};
+    if(a==="booked"&&w==="tickets") Object.assign(patch,{status:"active",cert:"booked"},c.status==="suggested"?{plan:activePlan()}:{});
+    patchCard(c.id,patch); render();}}
+  else if(a==="ideawho"){ideaWho=b.dataset.v; renderMain();}
+  else if(a==="ideaplan"){const i=ideaItems().find(x=>x.id===b.dataset.id); if(i){const pk=ideaPicks().find(x=>x.i.id===i.id), d=pk&&pk.p.date;
+    addCard({name:i.name,month:d?ymOf(d):ymOf(todayISO()),date:d||null,size:"local",cert:"maybe",notes:[i.notes,pk&&pk.p.check&&`Check first: ${pk.p.check}`].filter(Boolean).join(". "),url:safeUrl(i.url),bookWhy:i.book||""}); setIdea(i.id,{state:"planned",cardId:selected}); render();}}
+  else if(a==="ideasnooze"){setIdea(b.dataset.id,{state:"snoozed",until:dAdd(todayISO(),28)}); renderMain();}
+  else if(a==="ideadone"){setIdea(b.dataset.id,{state:"done"}); renderMain();}
+  else if(a==="ideaback"){setIdea(b.dataset.id,{state:""}); renderMain();}
   else if(a==="close"){selected=null; render();}
   else if(a==="deltrip"){ if(confirm==="trip"){deleteCard(selected); selected=null; confirm=null;} else confirm="trip"; render();}
   else if(a==="firstplan"){const id=uid(); setPlan(id,{name:"Plan A",order:0}); setSettings({activePlan:id,rows:"size",showSuggestions:true,digestFeed:true}); render();}
 });
+main.addEventListener("input",e=>{ if(e.target.id==="ideaq"){ideaQ=e.target.value; const l=document.getElementById("idealist"); if(l) l.innerHTML=ideaListHTML();} });
+main.addEventListener("toggle",e=>{ if(e.target.closest(".book")) bookOpen=e.target.open; },true);
+window.addEventListener("hashchange",()=>{const v=HASH[location.hash.slice(1)]; if(v&&v!==view) setView(v);});
 drawerHost.addEventListener("input",e=>{
   const k=e.target.dataset&&e.target.dataset.k; if(!k||!selected) return;
   const c=card(selected); if(!c) return;
   let v=e.target.value; const patch={[k]:v};
   if(k==="date"){ if(v){patch.month=ymOf(v); if(c.endDate&&c.endDate<v) patch.endDate=null;} else {patch.date=null; patch.endDate=null;} }
+  if((k==="bookBy"||k==="bookWhy")&&v) patch.bookDone=(c.bookDone||[]).filter(w=>w!==bookWhatOf(c));
   if(k==="endDate"&&!v) patch.endDate=null;
   if(k==="endDate"&&v&&c.date&&v<c.date) patch.endDate=c.date;
   const isText=e.target.tagName==="TEXTAREA"||(e.target.tagName==="INPUT"&&e.target.type!=="date");
@@ -603,6 +736,11 @@ function boot(){
     plans=snap.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(a.order||0)-(b.order||0)); gotPlans=true; maybeReady();
   },fail);
   db.doc("calendar/mirror").onSnapshot(s=>{ calMirror=s.exists?Object.assign({},s.data()):null; calErr=""; if(dbState==="ready"){ if(document.activeElement&&drawerHost.contains(document.activeElement)) renderMain(); else render(); } },e=>{ calErr=(e&&e.code)||"error"; calMirror=null; if(dbState==="ready") renderMain(); });
+  // Optional: written by the feeders. Missing or unreadable, the board works without them.
+  const soft=()=>{ if(dbState==="ready"){ if(document.activeElement&&drawerHost.contains(document.activeElement)) renderMain(); else render(); } };
+  db.doc("ideas/list").onSnapshot(s=>{ideaList=s.exists?Object.assign({},s.data()):null; soft();},()=>{ideaList=null; soft();});
+  db.doc("review/current").onSnapshot(s=>{review=s.exists?Object.assign({},s.data()):null; soft();},()=>{review=null; soft();});
+  db.collection("ideaState").onSnapshot(snap=>{ideaStates=new Map(snap.docs.map(d=>[d.id,Object.assign({},d.data())])); soft();},()=>{});
   db.doc("settings/board").onSnapshot(s=>{ if(!inflight||!settings) settings=s.exists?Object.assign({},s.data()):(settings||null); PROTECTED=Array.isArray(settings&&settings.protected)?settings.protected.filter(p=>p&&p.from&&p.to):[]; gotSettings=true; maybeReady(); },fail);
 }
 renderMain();

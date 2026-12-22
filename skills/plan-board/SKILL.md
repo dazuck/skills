@@ -1,6 +1,6 @@
 ---
 name: plan-board
-description: Build and keep your own Plan Board, a month-by-month planning page published as a claude.ai artifact with a database. One row per month with columns for local outings, trips away and classes; each card sized by length and shaded by how certain it is; a Month view for dates and an Events view for suggestions. Use for "make me a plan board", "help me see my trips for the next few months", "put these plans on a board", "add X to my plan board", "move X to March".
+description: Build and keep your own Plan Board, a month-by-month planning page published as a claude.ai artifact with a database. One row per month with columns for local outings, trips away and classes; each card sized by length and shaded by how certain it is; a Month view for dates, an Events view for suggestions, an Ideas view for things with no date yet, and a list of what to book ahead. Use for "make me a plan board", "help me see my trips for the next few months", "put these plans on a board", "add X to my plan board", "move X to March".
 ---
 
 # Plan Board
@@ -30,13 +30,19 @@ Collections and documents (all in the artifact's database):
   - `cert`: `booked` (paid), `locked` (decided), `likely`, `maybe`, `idea`.
   - `kind`: `"class"` for courses, seminars and retreats (they get their own column), else `""`.
   - `when` (free text like "Late Jan"), `who`, `next` (the next step), `notes`, `url` (https only, else `""`), `order` (a number for sorting within a cell), and optionally `source` (where a suggestion came from).
+  - Optional, for anything to buy or reserve before its date: `bookBy` (`YYYY-MM-DD` or `null`), `bookWhy` (one short reason) and `bookWhat` (default "tickets"). A card with `bookBy` or `bookWhy` shows in the "Book ahead" strip until its `bookWhat` is in `bookDone` (a list the page fills when the user clicks Booked or Not needed).
 - `calendar/mirror`: optional read-only copy of the user's calendar, written by the calendar feeder: `{from, to, syncedAt, allDay: [{s, e, t, h}], timed: [{d, h, t}]}`.
+- `ideas/list`: optional, the undated things in the Ideas view: `{items: [{id, kind, name, who, section, notes, url, closes, season, source, book}]}`. `kind` is `"list"` (the user's own list) or `"run"` (a show or season, with `closes` as its last day or `null`). `who` is any of `date`, `family`, `friends`, `solo`. `season` is `winter`, `spring`, `summer`, `fall` or `""`. Keep an `id` the same between updates.
+- `review/current`: optional, your latest look at the board: `{asOf, picks: [{id, date, why, check}], none, book: [{card, what, by, why}]}`. At most three `picks`, each an idea with a real reason for now; `none` says why there are none. `book` flags cards that need booking without editing them.
+- `ideaState/<idea id>`: written by the page only: `{state: "planned" | "snoozed" | "done" | "", until, cardId}`.
 
 ## Keep it current
 
 - "Add X", "move X to March", "X is booked now": update the card in the database. Read the cards first; match by name and month. Change only the fields the user named.
 - Suggestions go in as `status: "suggested"`, `plan: "*"`, `cert: "idea"`, with a `source`. The user adds or passes on them in the Events view; never mark one active yourself.
 - Two optional scheduled feeders (in the `feeders/` folder beside this skill) keep it filled: one turns an events newsletter digest into suggestions, one mirrors a Google Calendar. Set them up only if the user asks.
+
+- "What should we do soon?" or a weekly look: read the cards, the calendar copy, `ideas/list` and `ideaState`, then write `review/current`. Suggest an idea only for a reason that holds now: it closes soon, it fits a free slot, or it needs booking weeks ahead. Skip anything planned, done or still snoozed. No pick is better than a filler one.
 
 ## Rules
 

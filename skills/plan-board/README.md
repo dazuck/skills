@@ -1,6 +1,6 @@
 # Plan Board
 
-A month-by-month planning page you build for yourself with Claude. One row per month, with columns for local outings, trips away and classes. A card's size is how long the thing is, its shade is how sure you are, and each month counts its escapes. A Month view puts plans on days, and an Events view collects suggestions from an events newsletter or your calendar for you to add or pass on.
+A month-by-month planning page you build for yourself with Claude. One row per month, with columns for local outings, trips away and classes. A card's size is how long the thing is, its shade is how sure you are, and each month counts its escapes. A Month view puts plans on days, and an Events view collects suggestions from an events newsletter or your calendar for you to add or pass on. An Ideas view holds the things with no date (your own list, shows that are open for a while) with up to three picked for right now and why, and a "Book ahead" strip shows what to buy or reserve before it sells out.
 
 ![The Outlook view: months as rows, trips sized by length and shaded by certainty](media/plan-board-outlook.webp)
 
